@@ -1,0 +1,4 @@
+# 이 맥의 Command Line Tools(ld-1267)가 MacOSX27 SDK의 arm64e.x1 타깃을 읽지 못해서
+# 링크가 실패한다. CLT를 업데이트해서 해결되면 이 파일을 지운다.
+[env]
+SDKROOT = "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
