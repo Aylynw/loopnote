@@ -4,11 +4,12 @@ import { boardUsage, createBoard, listBoards, loadBoard, renameBoard, saveBoardL
 import { LIBRARY } from "./Sidebar";
 import { snap } from "./canvas/geometry";
 import { invoke } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { listItems, makePoster, openOriginal, updateItem } from "./items";
 import { logLine } from "./library";
 import { testHooks } from "./testHooks";
 
-type Api = { refresh: () => Promise<void>; select: (id: string) => void; samples: string[] };
+type Api = { refresh: () => Promise<void>; select: (id: string) => void; samples: string[]; only: string | null };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -33,6 +34,15 @@ function mouse(target: EventTarget, type: string, x: number, y: number) {
 }
 
 export async function runSelftest(api: Api) {
+  if (api.only === "links") {
+    try {
+      await linkTests(api);
+      await showPlayingLink(api);
+    } catch (e) {
+      check("selftest crashed", false, String(e));
+    }
+    return logLine("selftest done");
+  }
   try {
     if (!api.samples.length) throw new Error("LOOPNOTE_SAMPLES가 필요해요");
     const item = await importTests(api);
@@ -92,17 +102,11 @@ export async function runSelftest(api: Api) {
     await docTests(api);
     await noteTests(api);
     await canvasToolTests(api);
+    await linkTests(api);
     await libraryTests(api);
     await watchTests(api);
     await perfTest(api);
-    // End on the connector board, one card selected, for screenshots.
-    const tools = (await listBoards()).find((b) => b.name === "도구 테스트");
-    if (tools) {
-      api.select(tools.id);
-      await until(() => document.querySelector(".react-flow__node"));
-      document.querySelector<HTMLElement>('.react-flow__node[data-id="B"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await wait(800);
-    }
+    await showPlayingLink(api);
   } catch (e) {
     check("selftest crashed", false, String(e));
   }
@@ -280,7 +284,7 @@ async function docTests(api: Api) {
   await importAt([broken], 900, 500);
   // qlmanage hangs on garbage; the import gives up after 15s.
   const label = await until(
-    () => [...document.querySelectorAll(".doc-card .card-label")].find((l) => l.textContent?.includes("만들 수 없어요")),
+    () => [...document.querySelectorAll(".doc-card .card-label")].find((l) => l.textContent?.includes("No preview available")),
     25000,
   );
   check("unreadable psd still becomes a card with a message", !!label, label?.textContent);
@@ -437,7 +441,7 @@ async function libraryTests(api: Api) {
 
   // Delete a board from the sidebar; its items stay.
   const video = (await listBoards()).find((b) => b.name === "영상 테스트")!;
-  document.querySelector<HTMLButtonElement>(`button[aria-label="영상 테스트 보드 지우기"]`)?.click();
+  document.querySelector<HTMLButtonElement>(`button[aria-label="Delete board 영상 테스트"]`)?.click();
   const gone = await until(() => ![...document.querySelectorAll(".board-item")].some((b) => b.textContent === "영상 테스트"));
   const left = await listBoards();
   check("deleting a board keeps its items", !!gone && !left.some((b) => b.id === video.id) && (await listItems()).some((i) => i.type === "video"));
@@ -692,7 +696,7 @@ async function canvasToolTests(api: Api) {
   keyDown("Escape");
   await wait(80);
   const sel = active();
-  check("V H X Esc switch toolbar tools", !!hand?.startsWith("손") && !!conn?.startsWith("연결선") && !!sel?.startsWith("선택"), { hand, conn, sel });
+  check("V H X Esc switch toolbar tools", !!hand?.startsWith("Hand") && !!conn?.startsWith("Connector") && !!sel?.startsWith("Select"), { hand, conn, sel });
   keyDown("KeyS");
   await wait(80);
   const pane = document.querySelector<HTMLElement>(".react-flow__pane")!;
@@ -700,7 +704,7 @@ async function canvasToolTests(api: Api) {
   pane.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + 200, clientY: r.bottom - 120 }));
   const note = await until(() => document.querySelector(".note-input"));
   (note as HTMLElement | null)?.blur();
-  check("S then click places a memo and returns to select", !!note && !!active()?.startsWith("선택"));
+  check("S then click places a memo and returns to select", !!note && !!active()?.startsWith("Select"));
   await settle();
 
   keyDown("Escape");
@@ -740,4 +744,80 @@ async function snapDragTest(api: Api, item: string) {
   const guidesAfter = document.querySelectorAll(".guides line").length;
   check("dragging near an edge snaps onto it and shows a guide; guides hide on drop",
     after.x === 60 && shownGuides > 0 && guidesAfter === 0, { cx: after.x, shownGuides, guidesAfter });
+}
+
+/** YouTube / Reels links: toolbar popover, ⌘V from the clipboard, dedupe, player, open in browser. */
+async function linkTests(api: Api) {
+  const board = await createBoard("링크 테스트");
+  await api.refresh();
+  api.select(board.id);
+  // Wait for the new board's canvas, not the previous board's toolbar.
+  await until(() => document.querySelector(".side-panel .panel-title")?.textContent === "링크 테스트");
+  (document.activeElement as HTMLElement | null)?.blur();
+  const linkItems = async () => (await listItems()).filter((i) => i.type === "link");
+
+  // Toolbar: an invalid link shows an error; a youtu.be link becomes a 16:9 YouTube card.
+  document.querySelector<HTMLButtonElement>('.toolbar button[aria-label="Add link"]')?.click();
+  const input = await until(() => document.querySelector<HTMLInputElement>(".link-popover input"));
+  if (!input) return check("toolbar link popover opens", false);
+  const submit = () => document.querySelector<HTMLFormElement>(".link-popover")?.requestSubmit();
+  typeInto(input!, "not a link");
+  submit();
+  const err = await until(() => document.querySelector(".link-popover .link-error"));
+  typeInto(input!, "https://youtu.be/dQw4w9WgXcQ");
+  submit();
+  const yt = await until(() => document.querySelector(".react-flow__node .link-card.youtube"));
+  let links = await linkItems();
+  check("toolbar: invalid link is refused, youtu.be link becomes a YouTube card",
+    !!err && !!yt && links[0]?.source === "https://www.youtube.com/watch?v=dQw4w9WgXcQ" && !document.querySelector(".link-popover"),
+    links.map((l) => l.source));
+  await wait(600);
+
+  // ⌘V with a Reels link on the clipboard makes a vertical Instagram card.
+  await writeText("https://www.instagram.com/reel/C1abcDEF2gh/?igsh=abc123");
+  keyDown("KeyV", { meta: true });
+  const ig = await until(() => document.querySelector(".react-flow__node .link-card.instagram"));
+  links = await linkItems();
+  const reel = links.find((l) => l.source?.includes("instagram"));
+  check("⌘V pastes a Reels link as a vertical Instagram card",
+    !!ig && reel?.source === "https://www.instagram.com/reel/C1abcDEF2gh/" && reel.height! > reel.width!, reel?.source);
+  await wait(600);
+
+  // The same YouTube video in another URL form reuses the item.
+  await writeText("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
+  keyDown("KeyV", { meta: true });
+  await until(() => document.querySelectorAll(".react-flow__node .link-card.youtube").length === 2);
+  links = await linkItems();
+  check("same video pasted again reuses the item", links.length === 2 && document.querySelectorAll(".link-card.youtube").length === 2, links.length);
+  await wait(600);
+
+  // Play loads the YouTube embed inside the card.
+  const node = document.querySelector<HTMLElement>(".react-flow__node:has(.link-card.youtube)")!;
+  node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  node.querySelector<HTMLButtonElement>(".link-play")?.click();
+  const frame = await until(() => node.querySelector<HTMLIFrameElement>("iframe.link-player"));
+  check("play loads the YouTube player in the card", !!frame?.src.startsWith("https://www.youtube.com/embed/dQw4w9WgXcQ"), frame?.src);
+
+  const url = await openOriginal(links[0].id);
+  check("double-click target for a link is the URL", url === "https://www.youtube.com/watch?v=dQw4w9WgXcQ", url);
+
+  // Copying cards still pastes cards, not the last link.
+  keyDown("KeyC", { meta: true });
+  await wait(100);
+  const before = document.querySelectorAll(".react-flow__node").length;
+  keyDown("KeyV", { meta: true });
+  const after = await until(() => document.querySelectorAll(".react-flow__node").length === before + 1);
+  check("⌘C ⌘V after a link still pastes cards", !!after, { before, now: document.querySelectorAll(".react-flow__node").length });
+}
+
+/** Ends on the link board with the front-most YouTube card playing, for a screenshot. */
+async function showPlayingLink(api: Api) {
+  const links = (await listBoards()).find((b) => b.name === "링크 테스트");
+  if (!links) return;
+  api.select(links.id);
+  await until(() => document.querySelector(".side-panel .panel-title")?.textContent === "링크 테스트");
+  const yt = await until(() => [...document.querySelectorAll<HTMLElement>(".react-flow__node:has(.link-card.youtube)")].pop());
+  yt?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  (await until(() => yt?.querySelector<HTMLButtonElement>(".link-play")))?.click();
+  await wait(8000);
 }

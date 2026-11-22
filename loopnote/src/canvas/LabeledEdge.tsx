@@ -31,7 +31,7 @@ export function LabeledEdge(props: EdgeProps<LabeledEdgeType>) {
           className={`edge-label nodrag nopan${selected ? " selected" : ""}${label || editing ? "" : " empty"}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           onDoubleClick={() => setEditing(true)}
-          title={label ? undefined : "두 번 클릭해서 라벨 달기"}
+          title={label ? undefined : "Double-click to add a label"}
         >
           {editing ? (
             <input

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 export type Tool = "select" | "hand" | "note" | "connect";
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -24,6 +26,12 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M11 9v6M8 12h6" />
     </>
   ),
+  link: (
+    <>
+      <path d="M8.5 11.5a3 3 0 004.2 0l2.6-2.6a3 3 0 00-4.2-4.2l-.9.9" />
+      <path d="M11.5 8.5a3 3 0 00-4.2 0l-2.6 2.6a3 3 0 004.2 4.2l.9-.9" />
+    </>
+  ),
   undo: <path d="M8 6L4 10l4 4M4 10h8a4 4 0 010 8h-2" />,
   redo: <path d="M12 6l4 4-4 4m4-4H8a4 4 0 000 8h2" />,
 };
@@ -37,16 +45,18 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
-  { tool: "select", label: "선택", key: "V" },
-  { tool: "hand", label: "손", key: "H" },
-  { tool: "note", label: "메모", key: "S" },
-  { tool: "connect", label: "연결선", key: "X" },
+  { tool: "select", label: "Select", key: "V" },
+  { tool: "hand", label: "Hand", key: "H" },
+  { tool: "note", label: "Note", key: "S" },
+  { tool: "connect", label: "Connector", key: "X" },
 ];
 
 type Props = {
   tool: Tool;
   onTool: (t: Tool) => void;
   onAddFiles: () => void;
+  /** Resolves to an error message, or null when the link was added. */
+  onAddLink: (url: string) => Promise<string | null>;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -54,9 +64,19 @@ type Props = {
 };
 
 /** FigJam-style tool bar at the bottom centre of the canvas. */
-export function Toolbar({ tool, onTool, onAddFiles, canUndo, canRedo, onUndo, onRedo }: Props) {
+export function Toolbar({ tool, onTool, onAddFiles, onAddLink, canUndo, canRedo, onUndo, onRedo }: Props) {
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  async function submit(form: HTMLFormElement) {
+    const input = form.elements.namedItem("url") as HTMLInputElement;
+    const error = await onAddLink(input.value);
+    setLinkError(error);
+    if (!error) setLinkOpen(false);
+  }
+
   return (
-    <div className="toolbar" role="toolbar" aria-label="캔버스 도구">
+    <div className="toolbar" role="toolbar" aria-label="Canvas tools">
       {TOOLS.map((t) => (
         <button
           key={t.tool}
@@ -70,14 +90,46 @@ export function Toolbar({ tool, onTool, onAddFiles, canUndo, canRedo, onUndo, on
         </button>
       ))}
       <span className="toolbar-sep" />
-      <button className="tool" aria-label="파일 추가" data-tip="파일 추가" onClick={onAddFiles}>
+      <button className="tool" aria-label="Add files" data-tip="Add files" onClick={onAddFiles}>
         <Icon name="file" />
       </button>
+      <button
+        className={`tool${linkOpen ? " active" : ""}`}
+        aria-label="Add link"
+        aria-expanded={linkOpen}
+        data-tip={linkOpen ? undefined : "Add link  ⌘V"}
+        onClick={() => {
+          setLinkOpen((o) => !o);
+          setLinkError(null);
+        }}
+      >
+        <Icon name="link" />
+      </button>
+      {linkOpen && (
+        <form
+          className="link-popover"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(e.currentTarget);
+          }}
+        >
+          <input
+            name="url"
+            className="text-input"
+            placeholder="Paste a YouTube, Reels or web link"
+            aria-label="Link URL"
+            autoFocus
+            onKeyDown={(e) => e.key === "Escape" && setLinkOpen(false)}
+          />
+          <button className="primary" type="submit">Add</button>
+          {linkError && <p className="error small link-error">{linkError}</p>}
+        </form>
+      )}
       <span className="toolbar-sep" />
-      <button className="tool" aria-label="실행 취소 (⌘Z)" data-tip="실행 취소  ⌘Z" disabled={!canUndo} onClick={onUndo}>
+      <button className="tool" aria-label="Undo (⌘Z)" data-tip="Undo  ⌘Z" disabled={!canUndo} onClick={onUndo}>
         <Icon name="undo" />
       </button>
-      <button className="tool" aria-label="다시 실행 (⇧⌘Z)" data-tip="다시 실행  ⇧⌘Z" disabled={!canRedo} onClick={onRedo}>
+      <button className="tool" aria-label="Redo (⇧⌘Z)" data-tip="Redo  ⇧⌘Z" disabled={!canRedo} onClick={onRedo}>
         <Icon name="redo" />
       </button>
     </div>

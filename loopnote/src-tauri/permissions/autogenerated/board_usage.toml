@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-board-usage"
+description = "Enables the board_usage command without any pre-configured scope."
+commands.allow = ["board_usage"]
+
+[[permission]]
+identifier = "deny-board-usage"
+description = "Denies the board_usage command without any pre-configured scope."
+commands.deny = ["board_usage"]

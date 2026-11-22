@@ -68,7 +68,7 @@ export async function probeVideo(library: string, item: Item): Promise<Item> {
   video.src = assetSrc(library, item.file!);
   document.body.appendChild(video);
   try {
-    if (!(await once(video, "loadedmetadata", 8000))) throw new Error("영상을 읽지 못했어요");
+    if (!(await once(video, "loadedmetadata", 8000))) throw new Error("Couldn't read the video");
     let fps: number | null = null;
     if ("requestVideoFrameCallback" in video) {
       await video.play().catch(() => {});

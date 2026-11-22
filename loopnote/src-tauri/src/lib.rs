@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const LIBRARY_DIRS: [&str; 4] = ["assets", "items", "boards", ".cache"];
 
@@ -77,13 +77,15 @@ fn set_library(app: AppHandle, path: String) -> Result<String, String> {
 }
 
 pub(crate) fn library_path(app: &AppHandle) -> Result<String, String> {
-    read_config(app).library.ok_or_else(|| "라이브러리 폴더가 없어요".to_string())
+    read_config(app).library.ok_or_else(|| "No library folder is set".to_string())
 }
 
 #[derive(Serialize)]
 struct SelfTest {
     library: String,
     samples: Vec<String>,
+    /// LOOPNOTE_SELFTEST_ONLY=links runs just the link tests (for a bundled debug build).
+    only: Option<String>,
 }
 
 /// Dev-only hook: LOOPNOTE_SELFTEST=<library> (and LOOPNOTE_SAMPLES=<a,b>) runs the frontend selftest
@@ -97,7 +99,8 @@ fn selftest_config() -> Option<SelfTest> {
     let samples = std::env::var("LOOPNOTE_SAMPLES")
         .map(|s| s.split(',').map(String::from).collect())
         .unwrap_or_default();
-    Some(SelfTest { library, samples })
+    let only = std::env::var("LOOPNOTE_SELFTEST_ONLY").ok();
+    Some(SelfTest { library, samples, only })
 }
 
 /// Moves a file to the macOS Trash. The selftest uses a folder inside its throwaway
@@ -109,10 +112,10 @@ pub(crate) fn move_to_trash(app: &AppHandle, path: &Path) -> Result<(), String> 
     if is_selftest() {
         let dir = PathBuf::from(library_path(app)?).join(".selftest-trash");
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let name = path.file_name().ok_or("파일 이름이 없어요")?;
+        let name = path.file_name().ok_or("Missing file name")?;
         return fs::rename(path, dir.join(name)).map_err(|e| e.to_string());
     }
-    trash::delete(path).map_err(|e| format!("휴지통으로 옮기지 못했어요: {e}"))
+    trash::delete(path).map_err(|e| format!("Couldn't move to the Trash: {e}"))
 }
 
 pub(crate) fn is_selftest() -> bool {
@@ -138,11 +141,51 @@ fn log_line(line: String) {
     println!("[loopnote] {line}");
 }
 
+/// Fixed port so the page origin (and its localStorage) stays the same between launches;
+/// another free port only if something else holds it.
+const PREFERRED_PORT: u16 = 47821;
+
+fn local_port() -> u16 {
+    if portpicker::is_free(PREFERRED_PORT) {
+        PREFERRED_PORT
+    } else {
+        portpicker::pick_unused_port().unwrap_or(PREFERRED_PORT)
+    }
+}
+
+/// Where the main window loads the app from.
+///
+/// Bundled builds serve the frontend from http://localhost instead of tauri://localhost:
+/// YouTube's embedded player refuses to play (error 153) without an http(s) referrer.
+/// The page keeps the same permissions as the bundled capability, granted to that origin.
+#[allow(unused_variables)]
+fn app_url(app: &tauri::App, port: u16) -> tauri::Result<WebviewUrl> {
+    #[cfg(dev)]
+    return Ok(WebviewUrl::App(PathBuf::from("/")));
+    #[cfg(not(dev))]
+    {
+        let url: tauri::Url = format!("http://localhost:{port}").parse().expect("valid localhost url");
+        let default: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).expect("capability json");
+        let mut capability = tauri::ipc::CapabilityBuilder::new("localhost").remote(url.to_string()).window("main");
+        for permission in default["permissions"].as_array().into_iter().flatten().filter_map(|p| p.as_str()) {
+            capability = capability.permission(permission);
+        }
+        app.add_capability(capability)?;
+        Ok(WebviewUrl::External(url))
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let port = local_port();
+    let builder = tauri::Builder::default();
+    #[cfg(not(dev))]
+    let builder = builder.plugin(tauri_plugin_localhost::Builder::new(port).build());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(watch::Watcher::new())
         .invoke_handler(tauri::generate_handler![
             default_library_path,
@@ -160,6 +203,7 @@ pub fn run() {
             items::make_poster,
             items::open_original,
             items::create_note,
+            items::create_link,
             items::delete_item,
             boards::delete_board,
             boards::board_usage,
@@ -167,10 +211,15 @@ pub fn run() {
             selftest_write,
             log_line
         ])
-        .setup(|app| {
+        .setup(move |app| {
+            let window = WebviewWindowBuilder::new(app, "main", app_url(app, port)?)
+                .title("Loopnote")
+                .inner_size(1200.0, 800.0)
+                .min_inner_size(720.0, 480.0)
+                .build()?;
             // Dev only: LOOPNOTE_THEME=light|dark overrides the macOS appearance for screenshots.
             if cfg!(debug_assertions) {
-                if let (Ok(theme), Some(window)) = (std::env::var("LOOPNOTE_THEME"), app.get_webview_window("main")) {
+                if let Ok(theme) = std::env::var("LOOPNOTE_THEME") {
                     let theme = if theme == "light" { tauri::Theme::Light } else { tauri::Theme::Dark };
                     let _ = window.set_theme(Some(theme));
                 }

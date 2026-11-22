@@ -4,13 +4,14 @@ import { updateItem, useItems, type Item } from "./items";
 import { TagInput } from "./TagInput";
 
 const TYPE_LABEL: Record<string, string> = {
-  image: "이미지",
+  image: "Image",
   gif: "GIF",
-  video: "영상",
+  video: "Video",
   psd: "PSD",
   ai: "AI",
   pdf: "PDF",
-  note: "메모",
+  note: "Note",
+  link: "Link",
 };
 const MEMO_SAVE_DELAY_MS = 600;
 
@@ -49,7 +50,7 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
     if (item.memo === sent.current) return;
     sent.current = item.memo;
     if (pending.current !== null && pending.current !== item.memo) {
-      setNotice(`밖에서 이 카드의 메모가 바뀌어서 다시 읽었어요. 입력하던 내용: “${pending.current}”`);
+      setNotice(`This note changed outside the app, so it was reloaded. What you were typing: “${pending.current}”`);
     }
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -62,7 +63,7 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
       addItem(await updateItem(item.id, patch));
       setError(null);
     } catch (e) {
-      setError(`저장하지 못했어요. ${e}`);
+      setError(`Couldn't save. ${e}`);
     }
   }
 
@@ -80,7 +81,7 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
   // Selecting another card unmounts this panel; keep what was typed.
   useEffect(() => () => flushMemo(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const name = item.file?.split("/").pop()?.replace(/^[0-9A-Z]{26}-/, "");
+  const name = item.file?.split("/").pop()?.replace(/^[0-9A-Z]{26}-/, "") ?? item.source;
 
   return (
     <div className="inspector panel-section">
@@ -91,11 +92,11 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
 
       {item.type !== "note" && (
         <label className="field">
-          <span className="field-label">메모</span>
+          <span className="field-label">Note</span>
           <textarea
             className="memo-input"
             value={memo}
-            placeholder="이 레퍼런스에서 볼 점"
+            placeholder="What to look for in this reference"
             rows={3}
             onChange={(e) => {
               setMemo(e.target.value);
@@ -109,13 +110,13 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
       )}
 
       <div className="field">
-        <span className="field-label">태그</span>
+        <span className="field-label">Tags</span>
         <TagInput tags={item.tags} known={known} onChange={(tags) => save({ tags })} />
       </div>
 
       {placedOn && (
         <div className="field">
-          <span className="field-label">놓인 보드</span>
+          <span className="field-label">On boards</span>
           {placedOn.length ? (
             <ul className="placed-list">
               {placedOn.map((b) => (
@@ -125,7 +126,7 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
               ))}
             </ul>
           ) : (
-            <p className="muted">아직 어느 보드에도 없어요.</p>
+            <p className="muted">Not on any board yet.</p>
           )}
         </div>
       )}
@@ -133,14 +134,14 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
       {notice && (
         <p className="inspector-notice" role="status">
           {notice}{" "}
-          <button className="link" onClick={() => setNotice(null)}>닫기</button>
+          <button className="link" onClick={() => setNotice(null)}>Dismiss</button>
         </p>
       )}
       {error && <p className="error">{error}</p>}
 
       {onDelete && (
         <button className="danger inspector-delete" onClick={onDelete}>
-          라이브러리에서 지우기
+          Delete from library
         </button>
       )}
     </div>

@@ -9,7 +9,7 @@ import {
 import { Workspace } from "./Workspace";
 import "./styles.css";
 
-type SelfTest = { library: string; samples: string[] };
+type SelfTest = { library: string; samples: string[]; only?: string | null };
 
 export default function App() {
   const [library, setLib] = useState<string | null>(null);
@@ -43,12 +43,12 @@ export default function App() {
     try {
       setLib(await setLibrary(path));
     } catch (e) {
-      setError(`폴더를 만들지 못했어요. ${e}`);
+      setError(`Couldn't create the folder. ${e}`);
     }
   }
 
   async function pickFolder() {
-    const picked = await open({ directory: true, defaultPath, title: "라이브러리 폴더 고르기" });
+    const picked = await open({ directory: true, defaultPath, title: "Choose a library folder" });
     await choose(typeof picked === "string" ? picked : null);
   }
 
@@ -58,12 +58,12 @@ export default function App() {
     return (
       <main className="setup">
         <h1>Loopnote</h1>
-        <p>레퍼런스를 모아둘 폴더를 정해 주세요. 영상, 작업 파일, 메모가 모두 이 폴더에 저장돼요.</p>
+        <p>Pick a folder for your references. Videos, working files and notes are all stored there.</p>
         <div className="actions">
           <button className="primary" onClick={() => choose(defaultPath)}>
-            {defaultPath}에 만들기
+            Create at {defaultPath}
           </button>
-          <button onClick={pickFolder}>다른 폴더 고르기</button>
+          <button onClick={pickFolder}>Choose another folder</button>
         </div>
         {error && <p className="error">{error}</p>}
       </main>

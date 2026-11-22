@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-delete-board"
+description = "Enables the delete_board command without any pre-configured scope."
+commands.allow = ["delete_board"]
+
+[[permission]]
+identifier = "deny-delete-board"
+description = "Denies the delete_board command without any pre-configured scope."
+commands.deny = ["delete_board"]

@@ -561,3 +561,62 @@ button.danger:hover { background: color-mix(in srgb, var(--fail) 12%, transparen
 ::selection { background: rgb(13 153 255 / 0.25); }
 input, textarea { caret-color: var(--select); }
 ::placeholder { color: var(--muted); }
+
+/* Link cards: YouTube / Instagram players and plain web links */
+.link-card { position: relative; width: 100%; height: 100%; display: grid; place-items: center; background: #000; }
+.link-card .card-media { position: absolute; inset: 0; }
+.link-player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.link-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(6px);
+}
+.link-play:hover { background: rgb(0 0 0 / 0.8); }
+.link-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(160deg, #833ab4, #e1306c 55%, #f77737);
+}
+.link-placeholder .muted { color: rgb(255 255 255 / 0.75); }
+.link-card.web {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--note);
+  color: var(--text);
+}
+.link-host { font-weight: 600; }
+.link-url { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.link-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 360px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.link-popover .text-input { flex: 1; }
+.link-error { flex-basis: 100%; margin: 0; }

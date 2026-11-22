@@ -24,7 +24,7 @@ export function DocCard({ item }: { item: Item }) {
         <img className="card-media doc-media" src={assetSrc(library, item.poster)} alt="" draggable={false} />
       ) : (
         <span className="card-label">
-          {failed ? "미리보기를 만들 수 없어요. 두 번 클릭하면 원본이 열려요." : "미리보기 만드는 중…"}
+          {failed ? "No preview available. Double-click to open the original." : "Making preview…"}
         </span>
       )}
       <span className="doc-badge">{LABEL[item.type] ?? item.type}</span>

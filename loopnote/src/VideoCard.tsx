@@ -77,7 +77,7 @@ export function VideoCard({ item }: { item: Item }) {
     try {
       addItem(await updateItem(item.id, patch));
     } catch (e) {
-      setError(`저장하지 못했어요. ${e}`);
+      setError(`Couldn't save. ${e}`);
     }
   }
 
@@ -158,17 +158,17 @@ export function VideoCard({ item }: { item: Item }) {
           }}
         />
       )}
-      {!item.poster && !hover && <span className="card-label">{error ?? "미리보기 만드는 중…"}</span>}
+      {!item.poster && !hover && <span className="card-label">{error ?? "Making preview…"}</span>}
       {hover && duration > 0 && (
         <div className="video-controls nodrag">
-          <button className="vc-btn" onClick={togglePlay} aria-label={playing ? "일시정지" : "재생"}>
+          <button className="vc-btn" onClick={togglePlay} aria-label={playing ? "Pause" : "Play"}>
             {playing ? "❚❚" : "▶"}
           </button>
           <div className="vc-track" ref={trackRef} onPointerDown={seek}>
             <div className="vc-range" style={{ left: `${pct(range.in)}%`, width: `${pct(range.out - range.in)}%` }} />
             <div className="vc-head" ref={headRef} />
-            <div className="vc-handle" style={{ left: `${pct(range.in)}%` }} onPointerDown={dragEdge("in")} aria-label="시작 지점" />
-            <div className="vc-handle" style={{ left: `${pct(range.out)}%` }} onPointerDown={dragEdge("out")} aria-label="끝 지점" />
+            <div className="vc-handle" style={{ left: `${pct(range.in)}%` }} onPointerDown={dragEdge("in")} aria-label="Loop start" />
+            <div className="vc-handle" style={{ left: `${pct(range.out)}%` }} onPointerDown={dragEdge("out")} aria-label="Loop end" />
           </div>
           {SPEEDS.map((s) => (
             <button
@@ -181,7 +181,7 @@ export function VideoCard({ item }: { item: Item }) {
             </button>
           ))}
           {item.loop && (
-            <button className="vc-btn" onClick={() => save({ loop: null })} title="구간 지우기" aria-label="구간 지우기">
+            <button className="vc-btn" onClick={() => save({ loop: null })} title="Clear loop" aria-label="Clear loop">
               ↺
             </button>
           )}

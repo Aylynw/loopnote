@@ -1,12 +1,12 @@
 import type { AlignMode } from "./geometry";
 
 const ALIGN: { mode: AlignMode; label: string; key: string; icon: React.ReactNode }[] = [
-  { mode: "left", label: "왼쪽 정렬", key: "⌥A", icon: <><path d="M3 2v16" /><rect x="6" y="5" width="10" height="3" /><rect x="6" y="12" width="6" height="3" /></> },
-  { mode: "hcenter", label: "가로 가운데", key: "⌥H", icon: <><path d="M10 2v16" /><rect x="4" y="5" width="12" height="3" /><rect x="6" y="12" width="8" height="3" /></> },
-  { mode: "right", label: "오른쪽 정렬", key: "⌥D", icon: <><path d="M17 2v16" /><rect x="4" y="5" width="10" height="3" /><rect x="8" y="12" width="6" height="3" /></> },
-  { mode: "top", label: "위쪽 정렬", key: "⌥W", icon: <><path d="M2 3h16" /><rect x="5" y="6" width="3" height="10" /><rect x="12" y="6" width="3" height="6" /></> },
-  { mode: "vcenter", label: "세로 가운데", key: "⌥V", icon: <><path d="M2 10h16" /><rect x="5" y="4" width="3" height="12" /><rect x="12" y="6" width="3" height="8" /></> },
-  { mode: "bottom", label: "아래쪽 정렬", key: "⌥S", icon: <><path d="M2 17h16" /><rect x="5" y="4" width="3" height="10" /><rect x="12" y="8" width="3" height="6" /></> },
+  { mode: "left", label: "Align left", key: "⌥A", icon: <><path d="M3 2v16" /><rect x="6" y="5" width="10" height="3" /><rect x="6" y="12" width="6" height="3" /></> },
+  { mode: "hcenter", label: "Align horizontal centers", key: "⌥H", icon: <><path d="M10 2v16" /><rect x="4" y="5" width="12" height="3" /><rect x="6" y="12" width="8" height="3" /></> },
+  { mode: "right", label: "Align right", key: "⌥D", icon: <><path d="M17 2v16" /><rect x="4" y="5" width="10" height="3" /><rect x="8" y="12" width="6" height="3" /></> },
+  { mode: "top", label: "Align top", key: "⌥W", icon: <><path d="M2 3h16" /><rect x="5" y="6" width="3" height="10" /><rect x="12" y="6" width="3" height="6" /></> },
+  { mode: "vcenter", label: "Align vertical centers", key: "⌥V", icon: <><path d="M2 10h16" /><rect x="5" y="4" width="3" height="12" /><rect x="12" y="6" width="3" height="8" /></> },
+  { mode: "bottom", label: "Align bottom", key: "⌥S", icon: <><path d="M2 17h16" /><rect x="5" y="4" width="3" height="10" /><rect x="12" y="8" width="3" height="6" /></> },
 ];
 
 const svg = (children: React.ReactNode) => (
@@ -27,9 +27,9 @@ export function AlignPanel({
 }) {
   return (
     <section className="panel-section">
-      <p className="panel-title">카드 {count}개 선택</p>
+      <p className="panel-title">{count} cards selected</p>
       <div className="field">
-        <span className="field-label">정렬</span>
+        <span className="field-label">Align</span>
         <div className="icon-row">
           {ALIGN.map((a) => (
             <button key={a.mode} className="icon-btn" aria-label={`${a.label} (${a.key})`} data-tip={`${a.label}  ${a.key}`} onClick={() => onAlign(a.mode)}>
@@ -39,18 +39,18 @@ export function AlignPanel({
         </div>
       </div>
       <div className="field">
-        <span className="field-label">간격 맞추기</span>
+        <span className="field-label">Distribute</span>
         <div className="icon-row">
-          <button className="icon-btn wide" disabled={count < 3} onClick={() => onDistribute("h")} aria-label="가로 간격 맞추기 (⌃⌥H)" data-tip="가로 간격  ⌃⌥H">
+          <button className="icon-btn wide" disabled={count < 3} onClick={() => onDistribute("h")} aria-label="Distribute horizontal spacing (⌃⌥H)" data-tip="Horizontal spacing  ⌃⌥H">
             {svg(<><rect x="2" y="6" width="3" height="8" /><rect x="8.5" y="6" width="3" height="8" /><rect x="15" y="6" width="3" height="8" /></>)}
-            가로
+            Horizontal
           </button>
-          <button className="icon-btn wide" disabled={count < 3} onClick={() => onDistribute("v")} aria-label="세로 간격 맞추기 (⌃⌥V)" data-tip="세로 간격  ⌃⌥V">
+          <button className="icon-btn wide" disabled={count < 3} onClick={() => onDistribute("v")} aria-label="Distribute vertical spacing (⌃⌥V)" data-tip="Vertical spacing  ⌃⌥V">
             {svg(<><rect x="6" y="2" width="8" height="3" /><rect x="6" y="8.5" width="8" height="3" /><rect x="6" y="15" width="8" height="3" /></>)}
-            세로
+            Vertical
           </button>
         </div>
-        {count < 3 && <p className="muted small">간격 맞추기는 카드가 3개 이상일 때 돼요.</p>}
+        {count < 3 && <p className="muted small">Select 3 or more cards to distribute.</p>}
       </div>
     </section>
   );
@@ -68,58 +68,36 @@ export function EdgePanel({
 }) {
   return (
     <section className="panel-section">
-      <p className="panel-title">연결선</p>
+      <p className="panel-title">Connector</p>
       <label className="field">
-        <span className="field-label">라벨</span>
+        <span className="field-label">Label</span>
         <input
           className="text-input"
           key={label}
           defaultValue={label}
-          placeholder="예: 이 이징으로 응용"
+          placeholder="e.g. reuse this easing"
           onBlur={(e) => e.currentTarget.value.trim() !== label && onLabel(e.currentTarget.value.trim())}
           onKeyDown={(e) => {
             if (!e.nativeEvent.isComposing && e.key === "Enter") e.currentTarget.blur();
           }}
         />
       </label>
-      <button className="danger" onClick={onDelete}>연결선 지우기</button>
+      <button className="danger" onClick={onDelete}>Delete connector</button>
     </section>
   );
 }
 
-const SHORTCUTS: [string, string][] = [
-  ["V", "선택"],
-  ["H / Space", "손(화면 이동)"],
-  ["S", "메모 놓기"],
-  ["X", "연결선"],
-  ["⌘Z / ⇧⌘Z", "실행 취소 / 다시 실행"],
-  ["⌘C ⌘V ⌘D", "복사 · 붙여넣기 · 복제"],
-  ["⌘A", "모두 선택"],
-  ["⌥A D W S H V", "정렬"],
-  ["⇧1 / ⇧0", "모두 보기 / 100%"],
-  ["⌫", "보드에서 빼기"],
-];
-
-/** Right panel with nothing selected: what is on the board and the shortcuts. */
+/** Right panel with nothing selected: what is on the board. */
 export function BoardPanel({ name, cards, edges }: { name: string; cards: number; edges: number }) {
   return (
     <section className="panel-section">
       <p className="panel-title">{name}</p>
       <p className="muted">
-        카드 {cards}개 · 연결선 {edges}개
+        {cards === 1 ? "1 card" : `${cards} cards`} · {edges === 1 ? "1 connector" : `${edges} connectors`}
       </p>
-      <div className="field">
-        <span className="field-label">단축키</span>
-        <dl className="shortcuts">
-          {SHORTCUTS.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <p className="muted small">카드 가장자리의 점을 끌어 다른 카드에 놓으면 연결선이 생겨요.</p>
+      <p className="muted small">
+        Drag a dot on a card's edge onto another card to connect them. Paste a YouTube or Reels link to add a player.
+      </p>
     </section>
   );
 }

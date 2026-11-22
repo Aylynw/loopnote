@@ -27,16 +27,16 @@ export function Sidebar({ boards, activeId, library, onSelect, onCreate, onRenam
     <aside className="sidebar">
       <div className="sidebar-head">
         <strong>Loopnote</strong>
-        <button className="icon" onClick={onCreate} title="새 보드" aria-label="새 보드">+</button>
+        <button className="icon" onClick={onCreate} title="New board" aria-label="New board">+</button>
       </div>
       <nav>
         <button
           className={`board-item library-item${activeId === LIBRARY ? " active" : ""}`}
           onClick={() => onSelect(LIBRARY)}
         >
-          라이브러리
+          Library
         </button>
-        <p className="sidebar-label">보드</p>
+        <p className="sidebar-label">Boards</p>
         <ul>
           {boards.map((b) => (
             <li key={b.id} className="board-row">
@@ -57,7 +57,7 @@ export function Sidebar({ boards, activeId, library, onSelect, onCreate, onRenam
                   className={`board-item${b.id === activeId ? " active" : ""}`}
                   onClick={() => onSelect(b.id)}
                   onDoubleClick={() => setEditing(b.id)}
-                  title="두 번 클릭하면 이름을 바꿀 수 있어요"
+                  title="Double-click to rename"
                 >
                   {b.name}
                 </button>
@@ -66,8 +66,8 @@ export function Sidebar({ boards, activeId, library, onSelect, onCreate, onRenam
                 <button
                   className="board-delete"
                   onClick={() => onDelete(b.id)}
-                  title="보드 지우기"
-                  aria-label={`${b.name} 보드 지우기`}
+                  title="Delete board"
+                  aria-label={`Delete board ${b.name}`}
                 >
                   ×
                 </button>

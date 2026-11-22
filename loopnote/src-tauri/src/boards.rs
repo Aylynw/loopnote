@@ -28,7 +28,7 @@ fn boards_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Board ids become file names, so only accept ULID-like characters.
 fn board_file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(format!("잘못된 보드 id: {id}"));
+        return Err(format!("Invalid board id: {id}"));
     }
     Ok(boards_dir(app)?.join(format!("{id}.json")))
 }

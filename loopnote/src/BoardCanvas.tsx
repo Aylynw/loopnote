@@ -19,6 +19,7 @@ import {
 } from "@xyflow/react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import "@xyflow/react/dist/style.css";
 import {
   loadBoard,
@@ -34,7 +35,8 @@ import { useHistory } from "./canvas/history";
 import { LabeledEdge, type LabeledEdgeType } from "./canvas/LabeledEdge";
 import { AlignPanel, BoardPanel, EdgePanel } from "./canvas/Panels";
 import { Toolbar, type Tool } from "./canvas/Toolbar";
-import { cardSize, createNote, importFile, openOriginal, useItems } from "./items";
+import { cardSize, createLink, createNote, importFile, openOriginal, useItems } from "./items";
+import { linkShape, parseLink } from "./links";
 import { Inspector } from "./Inspector";
 import { isTyping } from "./keys";
 import { testHooks } from "./testHooks";
@@ -49,13 +51,18 @@ const PASTE_OFFSET = 24;
 const SNAP_PX = 6;
 const ARROW = { type: MarkerType.ArrowClosed, width: 18, height: 18 };
 const FILE_FILTERS = [
-  { name: "레퍼런스", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4", "mov", "m4v", "webm", "psd", "psb", "ai", "pdf"] },
+  { name: "References", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4", "mov", "m4v", "webm", "psd", "psb", "ai", "pdf"] },
 ];
 
 type Snapshot = { cards: BoardCard[]; edges: BoardEdge[] };
 
 /** Copied cards survive switching boards, like Figma's clipboard. */
 let clipboard: Snapshot | null = null;
+/**
+ * Written to the system clipboard on ⌘C so ⌘V knows whether the user last copied cards
+ * here or a link somewhere else.
+ */
+const CARDS_MARKER = "loopnote:cards";
 
 const toNode = (c: BoardCard, selected = false): CardNodeType => ({
   id: c.id,
@@ -154,7 +161,7 @@ function Canvas({ board, name }: { board: Board; name: string }) {
   const write = useCallback(
     (snap: Snapshot) =>
       saveBoardLayout(board.id, viewportRef.current, snap.cards, snap.edges).catch((e) =>
-        setNotice({ text: `보드를 저장하지 못했어요. ${e}`, error: true }),
+        setNotice({ text: `Couldn't save the board. ${e}`, error: true }),
       ),
     [board.id],
   );
@@ -225,11 +232,23 @@ function Canvas({ board, name }: { board: Board; name: string }) {
     if (!sel.cards.length) return;
     clipboard = sel;
     pasteCount.current = 0;
+    writeText(CARDS_MARKER).catch(() => {});
   };
-  const paste = () => {
+  const pasteCards = () => {
     if (!clipboard) return;
     pasteCount.current += 1;
     place(cloneSnapshot(clipboard, PASTE_OFFSET * pasteCount.current));
+  };
+  /** ⌘V: a link on the system clipboard becomes a link card; otherwise paste copied cards. */
+  const paste = async () => {
+    const text = await readText().catch(() => "");
+    if (text && text !== CARDS_MARKER && parseLink(text)) {
+      const at = pointer.current ?? frameCenter();
+      const error = await addLink(text, at.x, at.y);
+      if (error) setNotice({ text: error, error: true });
+      return;
+    }
+    pasteCards();
   };
   const duplicate = () => {
     const sel = selection();
@@ -274,7 +293,40 @@ function Canvas({ board, name }: { board: Board; name: string }) {
         ]);
         scheduleSave();
       } catch (e) {
-        setNotice({ text: `메모를 만들지 못했어요. ${e}`, error: true });
+        setNotice({ text: `Couldn't create the note. ${e}`, error: true });
+      }
+    },
+    [addItem, rf, scheduleSave, setNodes],
+  );
+
+  /** Adds a YouTube / Instagram / web link card. Returns an error message or null. */
+  const addLink = useCallback(
+    async (text: string, clientX: number, clientY: number): Promise<string | null> => {
+      const link = parseLink(text);
+      if (!link) return "That doesn't look like a link. Paste a full URL starting with https://";
+      try {
+        const shape = linkShape(link);
+        const { item, reused } = await createLink(link.url, link.platform, shape.width, shape.height);
+        addItem(item);
+        const { w, h } = cardSize(item);
+        const at = rf.screenToFlowPosition({ x: clientX, y: clientY });
+        setNodes((ns) => [
+          ...ns.map((n) => ({ ...n, selected: false })),
+          {
+            id: crypto.randomUUID(),
+            type: "card",
+            position: { x: at.x - w / 2, y: at.y - h / 2 },
+            width: w,
+            height: h,
+            selected: true,
+            data: { item: item.id },
+          },
+        ]);
+        scheduleSave();
+        setNotice(reused ? { text: "This link was already in the library, so only the card was added.", error: false } : null);
+        return null;
+      } catch (e) {
+        return `Couldn't add the link. ${e}`;
       }
     },
     [addItem, rf, scheduleSave, setNodes],
@@ -294,7 +346,7 @@ function Canvas({ board, name }: { board: Board; name: string }) {
           // Videos need size, fps and a poster before the card can be sized and shown.
           if (item.type === "video" && !item.fps) {
             item = await probeVideo(library, item).catch((e) => {
-              failed.push(`${fileName(path)}: 미리보기를 만들지 못했어요 (${e})`);
+              failed.push(`${fileName(path)}: couldn't make a preview (${e})`);
               return item;
             });
           }
@@ -318,9 +370,9 @@ function Canvas({ board, name }: { board: Board; name: string }) {
         scheduleSave();
       }
       if (failed.length) {
-        setNotice({ text: `넣지 못한 파일이 있어요. ${failed.join(" / ")}`, error: true });
+        setNotice({ text: `Some files couldn't be added. ${failed.join(" / ")}`, error: true });
       } else if (reused) {
-        setNotice({ text: `이미 라이브러리에 있는 파일 ${reused}개는 복사하지 않고 카드만 놓았어요.`, error: false });
+        setNotice({ text: `${reused === 1 ? "1 file was" : `${reused} files were`} already in the library, so only the card was added.`, error: false });
       } else {
         setNotice(null);
       }
@@ -328,13 +380,16 @@ function Canvas({ board, name }: { board: Board; name: string }) {
     [addItem, library, rf, scheduleSave, setNodes],
   );
 
+  /** Last pointer position over the canvas; pasted links land there. */
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+
   const frameCenter = () => {
     const r = frameRef.current!.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
 
   async function addFiles() {
-    const picked = await open({ multiple: true, filters: FILE_FILTERS, title: "레퍼런스 파일 추가" });
+    const picked = await open({ multiple: true, filters: FILE_FILTERS, title: "Add reference files" });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
     if (paths.length) {
       const c = frameCenter();
@@ -372,7 +427,7 @@ function Canvas({ board, name }: { board: Board; name: string }) {
 
   // File drops from Finder.
   useEffect(() => {
-    if (import.meta.env.DEV) testHooks.importAt = importAt;
+    testHooks.importAt = importAt;
     const unlisten = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
       setDragging(p.type === "enter" || p.type === "over");
@@ -388,7 +443,7 @@ function Canvas({ board, name }: { board: Board; name: string }) {
     };
   }, [importAt]);
 
-  if (import.meta.env.DEV) testHooks.connect = connect;
+  testHooks.connect = connect;
 
   // Figma / FigJam keyboard shortcuts. `code` is used because ⌥ changes `key` on macOS.
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -402,7 +457,7 @@ function Canvas({ board, name }: { board: Board; name: string }) {
     switch (true) {
       case mod && e.code === "KeyZ": return run(e.shiftKey ? redo : undo);
       case mod && e.code === "KeyC": return run(copy);
-      case mod && e.code === "KeyV": return run(paste);
+      case mod && e.code === "KeyV": return run(() => void paste());
       case mod && e.code === "KeyD": return run(duplicate);
       case mod && e.code === "KeyA":
         return run(() => setNodes((ns) => ns.map((n) => ({ ...n, selected: true }))));
@@ -494,6 +549,8 @@ function Canvas({ board, name }: { board: Board; name: string }) {
       <div
         ref={frameRef}
         className={`canvas-frame tool-${tool}${dragging ? " dragging" : ""}`}
+        onMouseMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
+        onMouseLeave={() => (pointer.current = null)}
         onDoubleClick={(e) => {
           // Double-clicking empty canvas makes a memo card there.
           if ((e.target as HTMLElement).classList.contains("react-flow__pane")) addNote(e.clientX, e.clientY);
@@ -519,9 +576,9 @@ function Canvas({ board, name }: { board: Board; name: string }) {
             // Double-clicks on the video controls are for the controls, not for opening.
             if ((e.target as HTMLElement).closest(".video-controls")) return;
             if (!items.get(node.data.item)?.file) return;
-            if (import.meta.env.DEV) testHooks.lastOpened = node.data.item;
+            testHooks.lastOpened = node.data.item;
             openOriginal(node.data.item).catch((err) =>
-              setNotice({ text: `원본을 열지 못했어요. ${err}`, error: true }),
+              setNotice({ text: `Couldn't open the original. ${err}`, error: true }),
             );
           }}
           zoomOnDoubleClick={false}
@@ -555,15 +612,19 @@ function Canvas({ board, name }: { board: Board; name: string }) {
         </ReactFlow>
         {nodes.length === 0 && (
           <p className="canvas-empty muted">
-            이미지, GIF, 영상, PSD, AI, PDF 파일을 여기로 끌어다 놓으세요.
+            Drop images, GIFs, videos, PSD, AI or PDF files here, or paste a YouTube or Reels link.
             <br />
-            빈 곳을 두 번 클릭하면 메모를 만들어요.
+            Double-click empty space to add a note.
           </p>
         )}
         <Toolbar
           tool={tool}
           onTool={setTool}
           onAddFiles={addFiles}
+          onAddLink={(url) => {
+            const c = frameCenter();
+            return addLink(url, c.x, c.y);
+          }}
           canUndo={history.canUndo}
           canRedo={history.canRedo}
           onUndo={undo}
@@ -572,11 +633,11 @@ function Canvas({ board, name }: { board: Board; name: string }) {
         {notice && (
           <p className={`canvas-notice${notice.error ? " error" : ""}`} role="status">
             {notice.text}
-            <button className="link" onClick={() => setNotice(null)}>닫기</button>
+            <button className="link" onClick={() => setNotice(null)}>Dismiss</button>
           </p>
         )}
       </div>
-      <aside className="side-panel" aria-label="속성">
+      <aside className="side-panel" aria-label="Properties">
         {panel}
       </aside>
     </div>
@@ -592,7 +653,7 @@ export function BoardCanvas({ boardId, name }: { boardId: string; name: string }
     setBoard(null);
     loadBoard(boardId)
       .then((b) => !cancelled && setBoard(b))
-      .catch((e) => !cancelled && setError(`보드를 열지 못했어요. ${e}`));
+      .catch((e) => !cancelled && setError(`Couldn't open the board. ${e}`));
     return () => {
       cancelled = true;
     };

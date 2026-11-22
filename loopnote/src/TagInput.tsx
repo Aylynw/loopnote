@@ -39,7 +39,7 @@ export function TagInput({ tags, known, onChange }: Props) {
             <button
               className="tag-remove"
               onClick={() => onChange(tags.filter((x) => x !== t))}
-              aria-label={`${t} 태그 빼기`}
+              aria-label={`Remove tag ${t}`}
             >
               ×
             </button>
@@ -49,8 +49,8 @@ export function TagInput({ tags, known, onChange }: Props) {
       <div className="tag-field">
         <input
           value={query}
-          placeholder="태그 추가"
-          aria-label="태그 추가"
+          placeholder="Add tag"
+          aria-label="Add tag"
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(-1);

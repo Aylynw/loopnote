@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-poster"
+description = "Enables the save_poster command without any pre-configured scope."
+commands.allow = ["save_poster"]
+
+[[permission]]
+identifier = "deny-save-poster"
+description = "Denies the save_poster command without any pre-configured scope."
+commands.deny = ["save_poster"]

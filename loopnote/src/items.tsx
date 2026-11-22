@@ -3,7 +3,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 export type Item = {
   id: string;
-  type: "image" | "gif" | "video" | "psd" | "ai" | "pdf" | "note";
+  type: "image" | "gif" | "video" | "psd" | "ai" | "pdf" | "note" | "link";
   file?: string;
   hash?: string;
   source?: string;
@@ -37,6 +37,8 @@ export const savePoster = (id: string, data: Uint8Array) =>
 export const createNote = (memo: string) => invoke<Item>("create_note", { memo });
 /** Moves the item's files to the Trash and removes its cards from every board. */
 export const deleteItem = (id: string) => invoke<number>("delete_item", { id });
+export const createLink = (url: string, platform: string, width: number, height: number) =>
+  invoke<{ item: Item; reused: boolean }>("create_link", { url, platform, width, height });
 export const makePoster = (id: string) => invoke<Item>("make_poster", { id });
 export const openOriginal = (id: string) => invoke<string>("open_original", { id });
 

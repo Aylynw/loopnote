@@ -1,4 +1,5 @@
-// Lets the dev selftest call into the mounted canvas. Unused in production.
+// Lets the selftest (debug Rust builds only, see selftest_config) call into the UI.
+// Assigning these is harmless in a normal run: nothing reads them.
 import type { Item } from "./items";
 
 export const testHooks: {

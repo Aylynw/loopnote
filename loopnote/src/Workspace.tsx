@@ -28,7 +28,7 @@ function writeLastBoard(id: string) {
   }
 }
 
-type Props = { library: string; selftest: { samples: string[] } | null };
+type Props = { library: string; selftest: { samples: string[]; only?: string | null } | null };
 
 export function Workspace({ library, selftest }: Props) {
   const [boards, setBoards] = useState<BoardMeta[]>([]);
@@ -61,7 +61,7 @@ export function Workspace({ library, selftest }: Props) {
       }),
     [],
   );
-  if (import.meta.env.DEV) testHooks.addItem = addItem;
+  testHooks.addItem = addItem;
   const itemsValue = useMemo(
     () => (items ? { library, items, addItem, removeItem } : null),
     [library, items, addItem, removeItem],
@@ -77,14 +77,14 @@ export function Workspace({ library, selftest }: Props) {
       setItems(new Map(all.map((i) => [i.id, i])));
       let list = await listBoards();
       if (list.length === 0) {
-        await createBoard("보드 1");
+        await createBoard("Board 1");
         list = await listBoards();
       }
       setBoards(list);
       const last = readLastBoard();
       select(last === LIBRARY ? LIBRARY : (list.find((b) => b.id === last)?.id ?? list[0].id));
-      if (selftest) runSelftest({ refresh, select, samples: selftest.samples });
-    })().catch((e) => setError(`보드 목록을 읽지 못했어요. ${e}`));
+      if (selftest) runSelftest({ refresh, select, samples: selftest.samples, only: selftest.only ?? null });
+    })().catch((e) => setError(`Couldn't read the boards. ${e}`));
   }, [refresh, select, selftest]);
 
   // Edits made outside the app (text editor, Finder, MCP) arrive from the folder watcher.
@@ -97,7 +97,7 @@ export function Workspace({ library, selftest }: Props) {
       setBoardVersion((v) => v + 1);
     };
     const offChanged = listen<Change[]>("library-changed", async ({ payload }) => {
-      if (import.meta.env.DEV) testHooks.changesSeen = (testHooks.changesSeen ?? 0) + payload.length;
+      testHooks.changesSeen = (testHooks.changesSeen ?? 0) + payload.length;
       let boardsChanged = false;
       for (const c of payload) {
         if (c.kind === "item") {
@@ -114,7 +114,7 @@ export function Workspace({ library, selftest }: Props) {
       if (boardsChanged) setBoards(await listBoards());
     });
     const offRescan = listen("library-rescan", () => {
-      reloadAll().catch((e) => setError(`라이브러리를 다시 읽지 못했어요. ${e}`));
+      reloadAll().catch((e) => setError(`Couldn't reload the library. ${e}`));
     });
     return () => {
       offChanged.then((f) => f());
@@ -124,33 +124,33 @@ export function Workspace({ library, selftest }: Props) {
 
   async function create() {
     try {
-      const meta = await createBoard(`보드 ${boards.length + 1}`);
+      const meta = await createBoard(`Board ${boards.length + 1}`);
       setBoards((bs) => [...bs, meta]);
       select(meta.id);
     } catch (e) {
-      setError(`보드를 만들지 못했어요. ${e}`);
+      setError(`Couldn't create the board. ${e}`);
     }
   }
 
   async function remove(id: string) {
     const name = boards.find((b) => b.id === id)?.name ?? "";
     const ok = await confirmAction(
-      "보드 지우기",
-      `'${name}' 보드를 지울까요? 보드 파일은 휴지통으로 가고, 카드는 라이브러리에 그대로 남아요.`,
-      "지우기",
+      "Delete board",
+      `Delete "${name}"? The board file goes to the Trash. Its cards stay in the library.`,
+      "Delete",
     );
     if (!ok) return;
     try {
       await deleteBoard(id);
       let list = await listBoards();
       if (list.length === 0) {
-        await createBoard("보드 1");
+        await createBoard("Board 1");
         list = await listBoards();
       }
       setBoards(list);
       if (activeId === id) select(list[0].id);
     } catch (e) {
-      setError(`보드를 지우지 못했어요. ${e}`);
+      setError(`Couldn't delete the board. ${e}`);
     }
   }
 
@@ -159,7 +159,7 @@ export function Workspace({ library, selftest }: Props) {
       await renameBoard(id, name);
       setBoards((bs) => bs.map((b) => (b.id === id ? { ...b, name } : b)));
     } catch (e) {
-      setError(`이름을 바꾸지 못했어요. ${e}`);
+      setError(`Couldn't rename the board. ${e}`);
     }
   }
 

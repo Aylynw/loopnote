@@ -68,7 +68,7 @@ fn items_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Item ids become file names, so only accept ULID-like characters.
 fn check_id(id: &str) -> Result<(), String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(format!("잘못된 item id: {id}"));
+        return Err(format!("Invalid item id: {id}"));
     }
     Ok(())
 }
@@ -94,7 +94,7 @@ static IN_FLIGHT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet
 /// Renders a thumbnail with macOS Quick Look (`qlmanage -t`) into `.cache/posters/<id>.png`.
 fn quicklook_poster(library: &Path, file: &str, id: &str) -> Result<String, String> {
     if !IN_FLIGHT.lock().unwrap().insert(id.to_string()) {
-        return Err("미리보기를 이미 만드는 중이에요".to_string());
+        return Err("A preview is already being made".to_string());
     }
     let result = run_quicklook(library, file, id);
     IN_FLIGHT.lock().unwrap().remove(id);
@@ -122,7 +122,7 @@ fn run_quicklook(library: &Path, file: &str, id: &str) -> Result<String, String>
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| format!("Quick Look을 실행하지 못했어요: {e}"))?;
+        .map_err(|e| format!("Couldn't run Quick Look: {e}"))?;
     // qlmanage never exits on some unreadable files, so give up after a while.
     let deadline = Instant::now() + Duration::from_secs(15);
     while child.try_wait().map_err(|e| e.to_string())?.is_none() {
@@ -139,15 +139,15 @@ fn run_quicklook(library: &Path, file: &str, id: &str) -> Result<String, String>
         fs::create_dir_all(library.join(".cache/posters")).map_err(|e| e.to_string())?;
         fs::rename(&produced, library.join(&rel)).map(|_| rel).map_err(|e| e.to_string())
     } else {
-        Err("Quick Look이 미리보기를 만들지 못했어요".to_string())
+        Err("Quick Look couldn't make a preview".to_string())
     };
     let _ = fs::remove_dir_all(&tmp);
     result
 }
 
 fn parse_item(text: &str) -> Result<Item, String> {
-    let rest = text.strip_prefix("---\n").ok_or("frontmatter가 없어요")?;
-    let end = rest.find("\n---").ok_or("frontmatter가 닫히지 않았어요")?;
+    let rest = text.strip_prefix("---\n").ok_or("Missing frontmatter")?;
+    let end = rest.find("\n---").ok_or("Frontmatter is not closed")?;
     let front: ItemFront = serde_yaml_ng::from_str(&rest[..end]).map_err(|e| e.to_string())?;
     let body = rest[end + 4..].trim_start_matches(['\r', '\n']);
     Ok(Item { front, memo: body.to_string(), poster: None, poster_failed: false })
@@ -231,7 +231,7 @@ pub async fn import_file(app: AppHandle, path: String) -> Result<ImportResult, S
         .and_then(|e| e.to_str())
         .map(str::to_lowercase)
         .unwrap_or_default();
-    let kind = kind_for(&ext).ok_or_else(|| format!("아직 넣을 수 없는 형식이에요(.{ext}). 지금은 이미지(png, jpg, webp), gif, 영상(mp4, mov, webm), psd, ai, pdf만 돼요."))?;
+    let kind = kind_for(&ext).ok_or_else(|| format!(".{ext} files aren't supported yet. Use images (png, jpg, webp), GIF, video (mp4, mov, webm), PSD, AI or PDF."))?;
 
     let hash = sha256_file(source)?;
     if let Some(item) = read_all(&app)?
@@ -245,7 +245,7 @@ pub async fn import_file(app: AppHandle, path: String) -> Result<ImportResult, S
     let id = ulid::Ulid::generate().to_string();
     let stem = source.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
     let file = format!("assets/{id}-{}.{ext}", safe_name(stem));
-    fs::copy(source, library.join(&file)).map_err(|e| format!("복사하지 못했어요: {e}"))?;
+    fs::copy(source, library.join(&file)).map_err(|e| format!("Couldn't copy the file: {e}"))?;
 
     // Documents: Quick Look poster now; size from the file header (PSD) or the poster.
     let poster = matches!(kind, "psd" | "ai" | "pdf")
@@ -287,12 +287,12 @@ pub fn update_item(
     let path = library.join("items").join(format!("{id}.md"));
     let mut item = parse_item(&fs::read_to_string(&path).map_err(|e| e.to_string())?)?;
     let mut front = serde_yaml_ng::to_value(&item.front).map_err(|e| e.to_string())?;
-    let map = front.as_mapping_mut().ok_or("frontmatter가 객체가 아니에요")?;
+    let map = front.as_mapping_mut().ok_or("Frontmatter is not a map")?;
     for (key, value) in patch {
         if key == "memo" {
             item.memo = value.as_str().unwrap_or_default().to_string();
         } else if READ_ONLY.contains(&key.as_str()) {
-            return Err(format!("{key}는 바꿀 수 없어요"));
+            return Err(format!("{key} can't be changed"));
         } else if value.is_null() {
             map.remove(key.as_str());
         } else {
@@ -363,6 +363,46 @@ pub fn delete_item(app: AppHandle, id: String) -> Result<usize, String> {
     Ok(changed)
 }
 
+/// A YouTube / Instagram / web link card. `url` is already normalised by the frontend,
+/// so the same video pasted twice reuses one item. Width and height only set the card shape.
+#[tauri::command]
+pub fn create_link(
+    app: AppHandle,
+    url: String,
+    platform: String,
+    width: u32,
+    height: u32,
+) -> Result<ImportResult, String> {
+    if let Some(item) = read_all(&app)?
+        .into_iter()
+        .find(|i| i.front.kind == "link" && i.front.source.as_deref() == Some(url.as_str()))
+    {
+        return Ok(ImportResult { item, reused: true });
+    }
+    let id = ulid::Ulid::generate().to_string();
+    let mut extra = BTreeMap::new();
+    extra.insert("platform".to_string(), serde_yaml_ng::Value::String(platform));
+    let item = Item {
+        front: ItemFront {
+            id: id.clone(),
+            kind: "link".to_string(),
+            file: None,
+            hash: None,
+            source: Some(url),
+            tags: Vec::new(),
+            width: Some(width),
+            height: Some(height),
+            created: chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            extra,
+        },
+        memo: String::new(),
+        poster: None,
+        poster_failed: false,
+    };
+    write_tracked(&items_dir(&app)?.join(format!("{id}.md")), render_item(&item)?.as_bytes())?;
+    Ok(ImportResult { item, reused: false })
+}
+
 /// Rebuilds a missing Quick Look poster (e.g. after .cache was cleared).
 #[tauri::command]
 pub async fn make_poster(app: AppHandle, id: String) -> Result<Item, String> {
@@ -371,9 +411,9 @@ pub async fn make_poster(app: AppHandle, id: String) -> Result<Item, String> {
     let item = parse_item(
         &fs::read_to_string(library.join("items").join(format!("{id}.md"))).map_err(|e| e.to_string())?,
     )?;
-    let file = item.front.file.clone().ok_or("원본 파일이 없는 item이에요")?;
+    let file = item.front.file.clone().ok_or("This item has no file")?;
     if with_poster(&library, item.clone()).poster_failed {
-        return Err("Quick Look이 이 파일을 읽지 못했어요".to_string());
+        return Err("Quick Look couldn't read this file".to_string());
     }
     quicklook_poster(&library, &file, &id)?;
     Ok(with_poster(&library, item))
@@ -388,7 +428,18 @@ pub fn open_original(app: AppHandle, id: String) -> Result<String, String> {
     let item = parse_item(
         &fs::read_to_string(library.join("items").join(format!("{id}.md"))).map_err(|e| e.to_string())?,
     )?;
-    let path = library.join(item.front.file.ok_or("원본 파일이 없는 item이에요")?);
+    // Links open in the browser; files open in their default app.
+    if item.front.file.is_none() {
+        let url = item.front.source.ok_or("This item has no file or link")?;
+        if !url.starts_with("https://") && !url.starts_with("http://") {
+            return Err("Only http(s) links can be opened".into());
+        }
+        if !crate::is_selftest() {
+            app.opener().open_url(&url, None::<&str>).map_err(|e| e.to_string())?;
+        }
+        return Ok(url);
+    }
+    let path = library.join(item.front.file.unwrap());
     let path = path.to_string_lossy().into_owned();
     // The selftest must not launch Photoshop on the developer's machine.
     if !crate::is_selftest() {

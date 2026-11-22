@@ -20,7 +20,7 @@ export function NoteCard({ item, autoEdit }: { item: Item; autoEdit?: boolean })
     discarded.current = true;
     setEditing(false);
     if (typed !== undefined && typed !== item.memo) {
-      setNotice("밖에서 이 메모가 바뀌어서 다시 읽었어요. 입력하던 내용은 반영하지 않았어요.");
+      setNotice("This note changed outside the app and was reloaded. Your unsaved typing was not kept.");
     }
   }, [item.memo, editing]);
 
@@ -41,7 +41,7 @@ export function NoteCard({ item, autoEdit }: { item: Item; autoEdit?: boolean })
       addItem(await updateItem(item.id, { memo: text }));
       setError(null);
     } catch (e) {
-      setError(`메모를 저장하지 못했어요. ${e}`);
+      setError(`Couldn't save the note. ${e}`);
     }
   }
 
@@ -52,7 +52,7 @@ export function NoteCard({ item, autoEdit }: { item: Item; autoEdit?: boolean })
           ref={ref}
           className="note-input nodrag nowheel"
           defaultValue={item.memo}
-          placeholder="메모를 적어 주세요"
+          placeholder="Write a note"
           onBlur={(e) => finish(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") e.currentTarget.blur();
@@ -61,7 +61,7 @@ export function NoteCard({ item, autoEdit }: { item: Item; autoEdit?: boolean })
       ) : item.memo ? (
         <p className="note-text">{item.memo}</p>
       ) : (
-        <p className="note-text muted">두 번 클릭해서 메모를 적어 주세요</p>
+        <p className="note-text muted">Double-click to write</p>
       )}
       {(error || notice) && <p className={`note-error${error ? " error" : " muted"}`}>{error ?? notice}</p>}
     </div>
