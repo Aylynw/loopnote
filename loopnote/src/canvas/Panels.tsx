@@ -20,10 +20,14 @@ export function AlignPanel({
   count,
   onAlign,
   onDistribute,
+  onTidy,
+  onFrame,
 }: {
   count: number;
   onAlign: (mode: AlignMode) => void;
   onDistribute: (axis: "h" | "v") => void;
+  onTidy: () => void;
+  onFrame: () => void;
 }) {
   return (
     <section className="panel-section">
@@ -51,6 +55,19 @@ export function AlignPanel({
           </button>
         </div>
         {count < 3 && <p className="muted small">Select 3 or more cards to distribute.</p>}
+      </div>
+      <div className="field">
+        <span className="field-label">Layout</span>
+        <div className="icon-row">
+          <button className="icon-btn wide" onClick={onTidy} aria-label="Tidy up into a grid (⌃⌥T)" data-tip="Tidy up  ⌃⌥T">
+            {svg(<><rect x="3" y="3" width="5.5" height="5.5" /><rect x="11.5" y="3" width="5.5" height="5.5" /><rect x="3" y="11.5" width="5.5" height="5.5" /><rect x="11.5" y="11.5" width="5.5" height="5.5" /></>)}
+            Tidy up
+          </button>
+          <button className="icon-btn wide" onClick={onFrame} aria-label="Frame selection (⌥⌘G)" data-tip="Frame selection  ⌥⌘G">
+            {svg(<path d="M6.5 2.5v15M13.5 2.5v15M2.5 6.5h15M2.5 13.5h15" />)}
+            Frame
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -88,15 +105,17 @@ export function EdgePanel({
 }
 
 /** Right panel with nothing selected: what is on the board. */
-export function BoardPanel({ name, cards, edges }: { name: string; cards: number; edges: number }) {
+export function BoardPanel({ name, cards, frames, edges }: { name: string; cards: number; frames: number; edges: number }) {
   return (
     <section className="panel-section">
       <p className="panel-title">{name}</p>
       <p className="muted">
-        {cards === 1 ? "1 card" : `${cards} cards`} · {edges === 1 ? "1 connector" : `${edges} connectors`}
+        {cards === 1 ? "1 card" : `${cards} cards`}
+        {frames > 0 && ` · ${frames === 1 ? "1 frame" : `${frames} frames`}`} · {edges === 1 ? "1 connector" : `${edges} connectors`}
       </p>
       <p className="muted small">
         Drag a dot on a card's edge onto another card to connect them. Paste a YouTube or Reels link to add a player.
+        Press F and drag to draw a frame around a group of cards.
       </p>
     </section>
   );

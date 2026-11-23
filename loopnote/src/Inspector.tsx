@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { BoardMeta } from "./boards";
 import { updateItem, useItems, type Item } from "./items";
 import { TagInput } from "./TagInput";
+import { Swatches } from "./canvas/elements";
 
 const TYPE_LABEL: Record<string, string> = {
   image: "Image",
@@ -107,6 +108,17 @@ export function Inspector({ item, placedOn, onOpenBoard, onDelete }: Props) {
             onBlur={flushMemo}
           />
         </label>
+      )}
+
+      {item.type === "note" && (
+        <div className="field">
+          <span className="field-label">Colour</span>
+          <Swatches
+            value={typeof item.color === "string" ? item.color : undefined}
+            allowNone
+            onPick={(color) => save({ color })}
+          />
+        </div>
       )}
 
       <div className="field">

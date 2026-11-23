@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useReactFlow, useViewport } from "@xyflow/react";
 
-export type Tool = "select" | "hand" | "note" | "connect";
+export type Tool = "select" | "hand" | "note" | "text" | "frame" | "shape" | "connect";
 
 const ICONS: Record<string, React.ReactNode> = {
   select: <path d="M5 3l12 7-5.5 1.5L9 17z" />,
@@ -13,6 +14,9 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M12 16v-4h4" />
     </>
   ),
+  text: <path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5" />,
+  frame: <path d="M6.5 2.5v15M13.5 2.5v15M2.5 6.5h15M2.5 13.5h15" />,
+  shape: <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" />,
   connect: (
     <>
       <circle cx="5" cy="15" r="2" />
@@ -47,7 +51,10 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: "select", label: "Select", key: "V" },
   { tool: "hand", label: "Hand", key: "H" },
-  { tool: "note", label: "Note", key: "S" },
+  { tool: "note", label: "Sticky note", key: "S" },
+  { tool: "text", label: "Text", key: "T" },
+  { tool: "frame", label: "Frame", key: "F" },
+  { tool: "shape", label: "Shape", key: "R" },
   { tool: "connect", label: "Connector", key: "X" },
 ];
 
@@ -132,6 +139,57 @@ export function Toolbar({ tool, onTool, onAddFiles, onAddLink, canUndo, canRedo,
       <button className="tool" aria-label="Redo (⇧⌘Z)" data-tip="Redo  ⇧⌘Z" disabled={!canRedo} onClick={onRedo}>
         <Icon name="redo" />
       </button>
+    </div>
+  );
+}
+
+const ZOOM_ITEMS = [
+  { label: "Zoom in", key: "⌘+", run: (rf: ReturnType<typeof useReactFlow>) => rf.zoomIn({ duration: 150 }) },
+  { label: "Zoom out", key: "⌘−", run: (rf: ReturnType<typeof useReactFlow>) => rf.zoomOut({ duration: 150 }) },
+  { label: "Zoom to fit", key: "⇧1", run: (rf: ReturnType<typeof useReactFlow>) => rf.fitView({ padding: 0.15, duration: 200 }) },
+  { label: "Zoom to 100%", key: "⇧0", run: (rf: ReturnType<typeof useReactFlow>) => rf.zoomTo(1, { duration: 200 }) },
+];
+
+/** Current zoom at the top right, with a menu of zoom commands (like FigJam's). */
+export function ZoomControl() {
+  const { zoom } = useViewport();
+  const rf = useReactFlow();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+
+  return (
+    <div className="zoom-control" ref={ref}>
+      <button className="zoom-value" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {Math.round(zoom * 100)}%
+        <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden>
+          <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        </svg>
+      </button>
+      {open && (
+        <ul className="zoom-menu" role="menu">
+          {ZOOM_ITEMS.map((z) => (
+            <li key={z.label} role="none">
+              <button
+                role="menuitem"
+                onClick={() => {
+                  z.run(rf);
+                  setOpen(false);
+                }}
+              >
+                {z.label}
+                <span className="muted">{z.key}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

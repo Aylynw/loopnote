@@ -620,3 +620,153 @@ input, textarea { caret-color: var(--select); }
 }
 .link-popover .text-input { flex: 1; }
 .link-error { flex-basis: 100%; margin: 0; }
+
+/* ---- Board elements: frames, text, shapes, colours ---- */
+/* FigJam-like palette. Fills stay light in dark mode too, with dark ink, as in Claude Whiteboards. */
+[data-color="gray"] { --fill: #e3e3e6; }
+[data-color="yellow"] { --fill: #fcd94a; }
+[data-color="orange"] { --fill: #ffb46b; }
+[data-color="red"] { --fill: #ff8b7e; }
+[data-color="pink"] { --fill: #f28dbb; }
+[data-color="violet"] { --fill: #c2a5ff; }
+[data-color="blue"] { --fill: #85c3ff; }
+[data-color="teal"] { --fill: #7ad8cc; }
+[data-color="green"] { --fill: #7bd477; }
+
+.note-card[data-color] { background: var(--fill); color: #1e1e21; }
+.note-card[data-color] .muted { color: rgb(30 30 33 / 0.55); }
+.note-card[data-color] .note-input { color: #1e1e21; }
+
+/* Frame: only the title and resize handles take the pointer, so marquee selection works inside. */
+.react-flow__node-frame { pointer-events: none !important; }
+.react-flow__node-frame .react-flow__resize-control { pointer-events: all; }
+.frame {
+  width: 100%;
+  height: 100%;
+  border: 1.5px solid color-mix(in srgb, var(--fill) 70%, var(--line-strong));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fill) 7%, transparent);
+}
+.frame[data-color="gray"] { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface) 45%, transparent); }
+.frame.selected { border-color: var(--select); }
+.frame-title {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  pointer-events: all;
+  cursor: default;
+}
+.frame:not([data-color="gray"]) .frame-title { color: var(--text); }
+.frame.selected .frame-title { color: var(--select); }
+.frame-title.placeholder { opacity: 0.7; }
+input.frame-title { width: 240px; padding: 0 2px; }
+
+.text-element { position: relative; min-height: 1em; line-height: 1.3; color: var(--text); }
+.text-element[data-color] .text-body { color: color-mix(in srgb, var(--fill) 70%, var(--text)); }
+.text-element.selected { outline: 1px solid var(--select); outline-offset: 2px; }
+.text-body { display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
+.text-body.placeholder { color: var(--muted); }
+textarea.text-body { width: 100%; field-sizing: content; min-height: 1.3em; }
+.react-flow__resize-control.text-resize.line { border-color: transparent; }
+.react-flow__resize-control.text-resize.handle {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--select);
+  background: var(--surface);
+  border-radius: 2px;
+}
+
+.shape { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+.shape-fill { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.shape-fill > * { fill: var(--fill); stroke: color-mix(in srgb, var(--fill) 60%, #000); stroke-width: 1; }
+.shape.selected .shape-fill > * { stroke: var(--select); stroke-width: 1.5; }
+.shape-text {
+  position: relative;
+  max-width: 86%;
+  text-align: center;
+  font-weight: 500;
+  color: #1e1e21;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+textarea.shape-text { width: 86%; field-sizing: content; text-align: center; }
+
+.element-input {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  resize: none;
+}
+
+.tool-text .react-flow__pane { cursor: text; }
+.tool-frame .react-flow__pane, .tool-shape .react-flow__pane { cursor: crosshair; }
+.draw-draft {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid var(--select);
+  background: color-mix(in srgb, var(--select) 8%, transparent);
+  pointer-events: none;
+}
+
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / 0.12);
+  background: var(--fill);
+}
+.swatch.none { background: linear-gradient(135deg, transparent 45%, var(--fail) 45%, var(--fail) 55%, transparent 55%), var(--surface); }
+.swatch.active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--select); }
+.icon-btn.active { border-color: var(--select); color: var(--select); }
+
+/* Zoom readout at the top right, like Claude Whiteboards / FigJam. */
+.zoom-control { position: absolute; top: 12px; right: 12px; z-index: 6; }
+.zoom-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.zoom-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 190px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.zoom-menu button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: left;
+}
+.zoom-menu button:hover { background: var(--surface-2); }

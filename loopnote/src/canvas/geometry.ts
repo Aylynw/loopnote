@@ -87,3 +87,34 @@ export function distribute(rects: (Rect & { id: string })[], axis: "h" | "v") {
     return axis === "h" ? { id: r.id, x: pos, y: r.y } : { id: r.id, x: r.x, y: pos };
   });
 }
+
+/**
+ * Figma's "Tidy up": lays the rects out in a grid in their current reading order (rows top to
+ * bottom, then left to right), keeping the group's top-left corner. Each column is as wide as its
+ * widest rect and each row as tall as its tallest, so mixed sizes still line up.
+ */
+export function tidy<T extends Rect & { id: string }>(rects: T[], gap = 32): { id: string; x: number; y: number }[] {
+  if (rects.length < 2) return [];
+  const cols = Math.ceil(Math.sqrt(rects.length));
+  const byY = [...rects].sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2) || a.x - b.x);
+  const rows: T[][] = [];
+  for (let i = 0; i < byY.length; i += cols) rows.push(byY.slice(i, i + cols).sort((a, b) => a.x - b.x));
+  const colW = Array.from({ length: cols }, (_, c) => Math.max(0, ...rows.map((r) => r[c]?.w ?? 0)));
+  const rowH = rows.map((r) => Math.max(...r.map((x) => x.h)));
+  const origin = boundsOf(rects);
+  const out: { id: string; x: number; y: number }[] = [];
+  let y = origin.y;
+  rows.forEach((row, ri) => {
+    let x = origin.x;
+    row.forEach((r, ci) => {
+      out.push({ id: r.id, x: Math.round(x), y: Math.round(y) });
+      x += colW[ci] + gap;
+    });
+    y += rowH[ri] + gap;
+  });
+  return out;
+}
+
+/** True when the rect's centre lies inside `outer` (how a frame decides what it holds). */
+export const centreInside = (r: Rect, outer: Rect) =>
+  r.x + r.w / 2 >= outer.x && r.x + r.w / 2 <= outer.x + outer.w && r.y + r.h / 2 >= outer.y && r.y + r.h / 2 <= outer.y + outer.h;

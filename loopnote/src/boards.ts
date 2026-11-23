@@ -1,8 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type Viewport = { x: number; y: number; zoom: number };
-/** A card's place on one board. Its content lives in items/<item>.md. */
-export type BoardCard = { id: string; item: string; x: number; y: number; w: number; h: number };
+export type ShapeKind = "rect" | "ellipse" | "diamond";
+/**
+ * Something placed on a board. A card (no `kind`) shows a library item whose content lives in
+ * items/<item>.md. Frames, text and shapes (`kind` set) belong to the board and keep their
+ * content here.
+ */
+export type BoardCard = {
+  id: string;
+  item?: string;
+  kind?: "frame" | "text" | "shape";
+  text?: string;
+  color?: string;
+  shape?: ShapeKind;
+  size?: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
 export type BoardMeta = { id: string; name: string; created: string };
 export type Side = "top" | "right" | "bottom" | "left";
 /** A connector between two cards on the same board. */

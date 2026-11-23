@@ -46,7 +46,7 @@ export function NoteCard({ item, autoEdit }: { item: Item; autoEdit?: boolean })
   }
 
   return (
-    <div className="note-card" onDoubleClick={() => setEditing(true)}>
+    <div className="note-card" data-color={typeof item.color === "string" ? item.color : undefined} onDoubleClick={() => setEditing(true)}>
       {editing ? (
         <textarea
           ref={ref}

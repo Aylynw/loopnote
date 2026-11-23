@@ -1,7 +1,8 @@
 //! Boards live in `<library>/boards/<id>.json`:
 //! `{ version, id, name, created, viewport: {x, y, zoom}, cards: [{id, item, x, y, w, h}],
 //!   edges: [{id, from, to, fromSide, toSide, label}] }`. Edges join card ids on the same board.
-//! Cards only reference items by id; their content lives in `items/`.
+//! Cards only reference items by id; their content lives in `items/`. Frames, text and shapes
+//! are entries in `cards` with a `kind` and no `item`; their text and colour are stored inline.
 
 use std::fs;
 use std::path::{Path, PathBuf};

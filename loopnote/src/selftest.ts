@@ -2,10 +2,10 @@
 // Runs when the app starts with LOOPNOTE_SELFTEST=<throwaway library>.
 import { boardUsage, createBoard, listBoards, loadBoard, renameBoard, saveBoardLayout } from "./boards";
 import { LIBRARY } from "./Sidebar";
-import { snap } from "./canvas/geometry";
+import { snap, tidy } from "./canvas/geometry";
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { listItems, makePoster, openOriginal, updateItem } from "./items";
+import { createNote, listItems, makePoster, openOriginal, updateItem } from "./items";
 import { logLine } from "./library";
 import { testHooks } from "./testHooks";
 
@@ -34,6 +34,14 @@ function mouse(target: EventTarget, type: string, x: number, y: number) {
 }
 
 export async function runSelftest(api: Api) {
+  if (api.only === "elements") {
+    try {
+      await elementTests(api);
+    } catch (e) {
+      check("selftest crashed", false, String(e));
+    }
+    return logLine("selftest done");
+  }
   if (api.only === "links") {
     try {
       await linkTests(api);
@@ -820,4 +828,154 @@ async function showPlayingLink(api: Api) {
   yt?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   (await until(() => yt?.querySelector<HTMLButtonElement>(".link-play")))?.click();
   await wait(8000);
+}
+
+/** Frames, text, shapes, colours, tidy up, frame selection and the zoom readout. */
+async function elementTests(api: Api) {
+  const note = await createNote("프레임 안 메모");
+  testHooks.addItem?.(note);
+  const board = await createBoard("요소 테스트");
+  await saveBoardLayout(board.id, { x: 0, y: 0, zoom: 1 }, [
+    { id: "N1", item: note.id, x: 120, y: 140, w: 200, h: 120 },
+    { id: "N2", item: note.id, x: 460, y: 160, w: 200, h: 120 },
+    { id: "F1", kind: "frame", text: "1순위 · 골드", color: "yellow", x: 80, y: 80, w: 300, h: 240 },
+  ]);
+  await api.refresh();
+  api.select(board.id);
+  const loaded = await until(() => document.querySelectorAll(".react-flow__node").length === 3);
+  check("board with a frame and two notes renders", !!loaded, document.querySelectorAll(".react-flow__node").length);
+  await wait(300);
+  (document.activeElement as HTMLElement | null)?.blur();
+  const saved = () => loadBoard(board.id);
+  const settle = () => wait(650);
+  const frameEl = document.querySelector<HTMLElement>('.react-flow__node[data-id="F1"]');
+  const firstNode = document.querySelector(".react-flow__node")?.getAttribute("data-id");
+  check("frames load with their title and sit behind cards",
+    frameEl?.querySelector(".frame-title")?.textContent === "1순위 · 골드" && firstNode === "F1", { firstNode });
+
+  check("geometry: tidy lays 4 rects out in a 2x2 grid",
+    (() => {
+      const t = tidy([
+        { id: "a", x: 0, y: 0, w: 100, h: 50 },
+        { id: "b", x: 300, y: 10, w: 80, h: 60 },
+        { id: "c", x: 20, y: 200, w: 100, h: 40 },
+        { id: "d", x: 250, y: 220, w: 100, h: 40 },
+      ]);
+      const at = Object.fromEntries(t.map((p) => [p.id, p]));
+      return at.a.x === 0 && at.b.x === 132 && at.c.y === 92 && at.d.x === 132 && at.d.y === 92;
+    })());
+
+  // Drag the frame by its title: the note inside moves with it, the one outside stays.
+  const title = frameEl!.querySelector<HTMLElement>(".frame-title")!;
+  const t = title.getBoundingClientRect();
+  const [x, y] = [t.left + 10, t.top + 6];
+  mouse(title, "mousedown", x, y);
+  mouse(document, "mousemove", x + 2, y);
+  await wait(16);
+  for (let i = 1; i <= 8; i++) {
+    mouse(document, "mousemove", x + 2 + (100 * i) / 8, y + (60 * i) / 8);
+    await wait(16);
+  }
+  mouse(document, "mouseup", x + 102, y + 60);
+  await settle();
+  let b = await saved();
+  const f1 = b.cards.find((c) => c.id === "F1")!;
+  const n1 = b.cards.find((c) => c.id === "N1")!;
+  const n2 = b.cards.find((c) => c.id === "N2")!;
+  check("moving a frame carries the cards inside it",
+    f1.x - 80 === n1.x - 120 && f1.y - 80 === n1.y - 140 && f1.x > 80 && n2.x === 460, { f1, n1, n2 });
+
+  // Text tool: T, click, type, blur.
+  const pane = document.querySelector<HTMLElement>(".react-flow__pane")!;
+  const frame = document.querySelector<HTMLElement>(".canvas-frame")!;
+  const r = pane.getBoundingClientRect();
+  const click = (px: number, py: number) => {
+    for (const type of ["pointerdown", "pointerup"]) {
+      pane.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: px, clientY: py, button: 0, pointerId: 1 }));
+    }
+  };
+  keyDown("KeyT");
+  await wait(80);
+  click(r.left + 200, r.bottom - 160);
+  const textBox = await until(() => document.querySelector<HTMLTextAreaElement>("textarea.text-body"));
+  if (textBox) {
+    typeInto(textBox, "모션 기본값");
+    textBox.blur();
+  }
+  await settle();
+  b = await saved();
+  const text = b.cards.find((c) => c.kind === "text");
+  check("T then click adds text that saves", text?.text === "모션 기본값" && !!document.querySelector(".tool.active[aria-label^='Select']"), text);
+
+  // Shape tool: R, drag to draw a 200x100 shape; the panel switches it to an ellipse.
+  keyDown("KeyR");
+  await wait(80);
+  const [sx, sy] = [r.left + 500, r.top + 360];
+  pane.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: sx, clientY: sy, button: 0, pointerId: 1 }));
+  frame.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: sx + 100, clientY: sy + 50, pointerId: 1 }));
+  await wait(30);
+  const drafting = !!document.querySelector(".draw-draft");
+  frame.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: sx + 200, clientY: sy + 100, pointerId: 1 }));
+  frame.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: sx + 200, clientY: sy + 100, pointerId: 1 }));
+  const shapeText = await until(() => document.querySelector<HTMLTextAreaElement>("textarea.shape-text"));
+  shapeText?.blur();
+  await wait(100);
+  [...document.querySelectorAll<HTMLButtonElement>(".side-panel .icon-btn")].find((x) => x.textContent === "Ellipse")?.click();
+  document.querySelector<HTMLButtonElement>('.side-panel .swatch[data-color="pink"]')?.click();
+  await settle();
+  b = await saved();
+  const shape = b.cards.find((c) => c.kind === "shape");
+  check("R then drag draws a shape; panel sets ellipse and colour",
+    drafting && shape?.w === 200 && shape?.h === 100 && shape.shape === "ellipse" && shape.color === "pink" &&
+      !!document.querySelector(".shape ellipse"),
+    { drafting, shape });
+
+  // ⌘A, ⌃⌥T tidies the non-frame elements; ⌥⌘G wraps everything in a new frame.
+  keyDown("KeyA", { meta: true });
+  await wait(120);
+  const hasLayout = !!document.querySelector('.side-panel button[aria-label^="Tidy up"]');
+  keyDown("KeyT", { ctrl: true, alt: true });
+  await settle();
+  b = await saved();
+  const nonFrames = b.cards.filter((c) => c.kind !== "frame");
+  const rowsY = new Set(nonFrames.map((c) => c.y));
+  check("⌃⌥T tidies the selection into a grid", hasLayout && rowsY.size === 2, nonFrames.map((c) => [c.x, c.y]));
+  keyDown("KeyG", { meta: true, alt: true });
+  await settle();
+  b = await saved();
+  const frames = b.cards.filter((c) => c.kind === "frame");
+  const outer = frames.find((c) => c.id !== "F1");
+  const inside = outer && b.cards.filter((c) => c !== outer).every((c) => c.x >= outer.x && c.y >= outer.y && c.x + c.w <= outer.x + outer.w);
+  check("⌥⌘G frames the selection", frames.length === 2 && !!inside, outer);
+
+  // Undo removes the new frame.
+  keyDown("KeyZ", { meta: true });
+  await settle();
+  b = await saved();
+  check("undo removes the new frame", b.cards.filter((c) => c.kind === "frame").length === 1);
+
+  // Sticky note colour from the inspector.
+  document.querySelector<HTMLElement>('.react-flow__node[data-id="N2"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const swatch = await until(() => document.querySelector<HTMLButtonElement>('.side-panel .swatch[data-color="green"]'));
+  swatch?.click();
+  const green = await until(() => document.querySelector('.react-flow__node[data-id="N2"] .note-card[data-color="green"]'));
+  const item = (await listItems()).find((i) => i.id === note.id);
+  check("sticky note colour is saved on the note", !!green && item?.color === "green", {
+    color: item?.color,
+    selected: document.querySelectorAll(".react-flow__node.selected").length,
+    panel: document.querySelector(".side-panel .panel-title, .side-panel .inspector-type")?.textContent,
+  });
+
+  const zoom = document.querySelector(".zoom-value")?.textContent;
+  check("zoom readout shows the zoom", !!zoom && /^\d+%/.test(zoom), zoom);
+
+  // Reopen: everything comes back.
+  api.select(LIBRARY);
+  await wait(300);
+  api.select(board.id);
+  const back = await until(() => document.querySelectorAll(".react-flow__node").length === 5 && document.querySelector(".shape ellipse"));
+  check("reopening restores frames, text and shapes", !!back, {
+    rendered: document.querySelectorAll(".react-flow__node").length,
+    saved: (await saved()).cards.map((c) => c.kind ?? "card"),
+  });
 }
