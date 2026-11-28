@@ -1,8 +1,9 @@
 [package]
 name = "loopnote"
 version = "0.2.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Canvas boards for motion references and design files"
+authors = ["Aylyn"]
+license = "MIT"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
