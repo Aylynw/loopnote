@@ -34,6 +34,14 @@ function mouse(target: EventTarget, type: string, x: number, y: number) {
 }
 
 export async function runSelftest(api: Api) {
+  if (api.only === "paste") {
+    try {
+      await pasteTests(api);
+    } catch (e) {
+      check("selftest crashed", false, String(e));
+    }
+    return logLine("selftest done");
+  }
   if (api.only === "elements") {
     try {
       await elementTests(api);
@@ -978,4 +986,39 @@ async function elementTests(api: Api) {
     rendered: document.querySelectorAll(".react-flow__node").length,
     saved: (await saved()).cards.map((c) => c.kind ?? "card"),
   });
+}
+
+/**
+ * ⌘V with a screenshot on the clipboard (the runner puts a PNG there before launch), then with
+ * plain text.
+ */
+async function pasteTests(api: Api) {
+  const board = await createBoard("붙여넣기 테스트");
+  await api.refresh();
+  api.select(board.id);
+  await until(() => document.querySelector(".side-panel .panel-title")?.textContent === "붙여넣기 테스트");
+  await wait(300);
+  (document.activeElement as HTMLElement | null)?.blur();
+  const saved = () => loadBoard(board.id);
+
+  keyDown("KeyV", { meta: true });
+  const img = await until(() => document.querySelector<HTMLImageElement>(".react-flow__node-card img.card-media"), 5000);
+  await wait(650);
+  let b = await saved();
+  const items = await listItems();
+  const pasted = items.find((i) => i.type === "image");
+  check("⌘V with a screenshot adds an image card", !!img && b.cards.length === 1 && !!pasted?.file?.includes("Pasted image"),
+    { file: pasted?.file, size: [pasted?.width, pasted?.height], notice: document.querySelector(".canvas-notice")?.textContent });
+
+  keyDown("KeyV", { meta: true });
+  const reused = await until(() => document.querySelector(".canvas-notice:not(.error)")?.textContent?.includes("already"), 5000);
+  check("pasting the same image again reuses the item", !!reused && (await listItems()).filter((i) => i.type === "image").length === 1);
+
+  await writeText("붙여넣은 메모 텍스트");
+  keyDown("KeyV", { meta: true });
+  await until(() => document.querySelector(".react-flow__node-text"));
+  await wait(650);
+  b = await saved();
+  const text = b.cards.find((c) => c.kind === "text");
+  check("⌘V with plain text adds a text element", text?.text === "붙여넣은 메모 텍스트", text);
 }

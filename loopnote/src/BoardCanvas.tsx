@@ -47,7 +47,7 @@ import { useHistory } from "./canvas/history";
 import { LabeledEdge, type LabeledEdgeType } from "./canvas/LabeledEdge";
 import { AlignPanel, BoardPanel, EdgePanel } from "./canvas/Panels";
 import { Toolbar, ZoomControl, type Tool } from "./canvas/Toolbar";
-import { cardSize, createLink, createNote, importFile, openOriginal, useItems } from "./items";
+import { cardSize, createLink, createNote, importFile, openOriginal, pasteImage, useItems } from "./items";
 import { linkShape, parseLink } from "./links";
 import { Inspector } from "./Inspector";
 import { isTyping } from "./keys";
@@ -300,16 +300,55 @@ function Canvas({ board, name }: { board: Board; name: string }) {
     pasteCount.current += 1;
     place(cloneSnapshot(clipboard, PASTE_OFFSET * pasteCount.current));
   };
-  /** ⌘V: a link on the system clipboard becomes a link card; otherwise paste copied cards. */
+  /**
+   * ⌘V, in order: a link becomes a link card; an image (a screenshot, a copied picture) becomes
+   * an image card; other text becomes a text element; otherwise the cards copied here are pasted.
+   */
   const paste = async () => {
-    const text = await readText().catch(() => "");
-    if (text && text !== CARDS_MARKER && parseLink(text)) {
-      const at = pointer.current ?? frameCenter();
+    const text = (await readText().catch(() => "")).trim();
+    const at = pointer.current ?? frameCenter();
+    if (text === CARDS_MARKER) return pasteCards();
+    if (text && parseLink(text)) {
       const error = await addLink(text, at.x, at.y);
       if (error) setNotice({ text: error, error: true });
       return;
     }
+    if (await addClipboardImage(at.x, at.y)) return;
+    if (text) {
+      const p = rf.screenToFlowPosition(at);
+      addElement("text", { x: p.x, y: p.y, w: 320, h: 40 }, { text, autoEdit: false });
+      return;
+    }
     pasteCards();
+  };
+
+  /** Places the clipboard image as a card. False when the clipboard has no image. */
+  const addClipboardImage = async (clientX: number, clientY: number) => {
+    try {
+      const result = await pasteImage();
+      if (!result) return false;
+      addItem(result.item);
+      const { w, h } = cardSize(result.item);
+      const p = rf.screenToFlowPosition({ x: clientX, y: clientY });
+      setNodes((ns) => [
+        ...ns.map((n) => ({ ...n, selected: false })),
+        {
+          id: crypto.randomUUID(),
+          type: "card",
+          position: { x: p.x - w / 2, y: p.y - h / 2 },
+          width: w,
+          height: h,
+          selected: true,
+          data: { item: result.item.id },
+        },
+      ]);
+      scheduleSave();
+      setNotice(result.reused ? { text: "This image was already in the library, so only the card was added.", error: false } : null);
+      return true;
+    } catch (e) {
+      setNotice({ text: `Couldn't paste the image. ${e}`, error: true });
+      return true;
+    }
   };
   const duplicate = () => {
     const sel = selection();
@@ -372,7 +411,7 @@ function Canvas({ board, name }: { board: Board; name: string }) {
         { id: crypto.randomUUID(), kind, x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) },
         true,
       );
-      node.data = { ...node.data, ...extra, autoEdit: kind !== "frame" || !extra.text } as never;
+      node.data = { ...node.data, ...extra, autoEdit: extra.autoEdit ?? (kind !== "frame" || !extra.text) } as never;
       setNodes((ns) => ordered([...ns.map((n) => ({ ...n, selected: false })), node]));
       scheduleSave();
       return node.id;

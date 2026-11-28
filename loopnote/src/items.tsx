@@ -35,6 +35,8 @@ export const savePoster = (id: string, data: Uint8Array) =>
   invoke<string>("save_poster", { id, data: Array.from(data) });
 
 export const createNote = (memo: string) => invoke<Item>("create_note", { memo });
+/** Imports the image on the clipboard as a PNG; null when there is no image. */
+export const pasteImage = () => invoke<{ item: Item; reused: boolean } | null>("paste_image");
 /** Moves the item's files to the Trash and removes its cards from every board. */
 export const deleteItem = (id: string) => invoke<number>("delete_item", { id });
 export const createLink = (url: string, platform: string, width: number, height: number) =>

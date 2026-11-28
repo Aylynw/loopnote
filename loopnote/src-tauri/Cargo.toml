@@ -1,6 +1,6 @@
 [package]
 name = "loopnote"
-version = "0.1.0"
+version = "0.2.0"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -31,6 +31,7 @@ serde_yaml_ng = "0.10.0"
 trash = "5.4.0"
 notify-debouncer-mini = "0.8.0"
 tauri-plugin-clipboard-manager = "2"
+png = "0.18"
 tauri-plugin-localhost = "2"
 portpicker = "0.1"
 

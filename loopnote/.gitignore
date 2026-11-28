@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# release binaries (upload to GitHub Releases, do not commit)
+release/

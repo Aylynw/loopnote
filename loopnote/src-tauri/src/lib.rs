@@ -198,6 +198,7 @@ pub fn run() {
             boards::save_board_layout,
             items::list_items,
             items::import_file,
+            items::paste_image,
             items::update_item,
             items::save_poster,
             items::make_poster,

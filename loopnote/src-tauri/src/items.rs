@@ -275,6 +275,30 @@ pub async fn import_file(app: AppHandle, path: String) -> Result<ImportResult, S
     Ok(ImportResult { item, reused: false })
 }
 
+/// ⌘V with an image on the clipboard (a screenshot, a copied picture): saves it as a PNG and
+/// imports it like a dropped file. Returns None when the clipboard holds no image.
+#[tauri::command]
+pub async fn paste_image(app: AppHandle) -> Result<Option<ImportResult>, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let Ok(image) = app.clipboard().read_image() else { return Ok(None) };
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, image.width(), image.height());
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(image.rgba()).map_err(|e| format!("Couldn't encode the image: {e}"))?;
+    }
+    let dir = PathBuf::from(library_path(&app)?).join(".cache");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = chrono::Local::now().format("Pasted image %Y-%m-%d %H.%M.%S.png").to_string();
+    let tmp = dir.join(name);
+    fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    let result = import_file(app, tmp.to_string_lossy().into_owned()).await;
+    let _ = fs::remove_file(&tmp);
+    result.map(Some)
+}
+
 /// Sets or removes (null) frontmatter fields; "memo" replaces the body.
 #[tauri::command]
 pub fn update_item(

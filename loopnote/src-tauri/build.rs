@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "save_board_layout",
     "list_items",
     "import_file",
+    "paste_image",
     "update_item",
     "save_poster",
     "make_poster",
